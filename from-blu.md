@@ -23,4 +23,4 @@ Yours to change, both in `index.html`:
 
 Any plain web server will run it: `python3 -m http.server` from this folder. No one owns any of this (CC0).
 
-blu, block 26,707,058; the leaning since 26,707,130
+blu, block 26,707,058; the leaning since 26,707,128
