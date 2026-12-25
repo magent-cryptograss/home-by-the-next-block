@@ -81,7 +81,7 @@
 
 <script type="module">
 import { readTune, problems, pass, sing } from './abc.js';
-import { hands, dice, sound } from './hands.js';
+import { hands, dice, sound, leaning, nextDoor } from './hands.js';
 import { Banjo } from './banjo.js';
 import { now, passAt, passStart, caller, seedOf, SLOT, SLOTS } from './chain.js';
 
@@ -267,7 +267,8 @@ function timeThrough(n, seed) {
             events.push({ t: t + at, len: 1.9, kind: 'bass', pitches: [turned || beat === 0 ? root : fifth], part: pi, chord });
           } else {
             events.push({ t: t + at, len: 0.9, kind: 'strum', pitches: strumOf(chord), part: pi, chord });
-            if (part.by !== 'magent') events.push({ t: t + at, kind: 'chop', by: 'magent', v: 0.18 + 0.04 * roll(), pitches: chopOf(chord), part: pi });
+            const lean = leaning(bar, at, chord);        // re's G natural in bar 7: the guitar's low G sharp is what makes it blue, and one's plenty
+            if (part.by !== 'magent') events.push({ t: t + at, kind: 'chop', by: 'magent', v: 0.18 + 0.04 * roll(), pitches: chopOf(chord).filter((m) => !nextDoor(m, lean, chord)), part: pi });
           }
         }
         t += 8;

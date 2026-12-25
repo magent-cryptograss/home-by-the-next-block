@@ -65,6 +65,27 @@ export function shape(chord, at = 0) {
   held.set(key, best && best.f); return best && best.f;
 }
 
+// What the lead's leaning on, `at` eighths into a bar: a note held a quarter or longer that the chord doesn't own.
+// That's the best note in the bar, so whoever's behind it stays off the one next door. re's C has two of them: the
+// G natural in bar 7, and the G sharp it goes home through. We used to hit that G sharp first, and give away the ending.
+const owns = (chord, m) => chord.tones.some((t) => (chord.root + t - m) % 12 === 0);
+export const leaning = (bar, at, chord) => bar.events.filter((e) => e.pitches && e.len >= 2 && at > e.at - 1e-6 && at < e.at + e.len - 1e-6)
+  .flatMap((e) => e.pitches).filter((m) => !owns(chord, m));
+// Next door is a half step off. In any octave, too, since a low string's overtone lands on the same spot, unless it's the
+// chord's root down low, which is what the lead's coming home to. The guitar keeps its low third: that's what makes a blue note blue.
+export const nextDoor = (m, lean, chord) => lean.some((l) => Math.abs(l - m) === 1 || ([1, 11].includes(Math.abs(l - m) % 12) && (m - chord.root) % 12 !== 0));
+
+// The same shape with any finger that's next door lifted, if the open string's in the chord, or moved over if it isn't.
+export function around(f, chord, lean) {
+  if (!f || ![1, 2, 3, 4].some((s) => nextDoor(midi(s, f[s]), lean, chord))) return f;
+  const g = { ...f };
+  for (const s of [1, 2, 3, 4]) if (nextDoor(midi(s, f[s]), lean, chord)) {
+    const can = Array.from({ length: 13 }, (_, k) => k).filter((k) => owns(chord, midi(s, k)) && !nextDoor(midi(s, k), lean, chord));
+    g[s] = can.includes(0) ? 0 : can.sort((a, b) => Math.abs(a - f[s]) - Math.abs(b - f[s]))[0];
+  }
+  return g;
+}
+
 // One slot of tab: '1.0h2*' -> what the hands do
 export function readSlot(word) {
   if (word === '-') return [];
@@ -94,7 +115,7 @@ function waysFor(key, bar) {
 // One time through the tune: every note the banjo plays, timed in eighths from the top.
 // parts: [{ name, by, on, bars }] as abc.js reads them; pass(part, 1|2) gives the eight bars of each repeat.
 export function hands(parts, pass, seed) {
-  const roll = dice(seed), pick = (list) => list[Math.floor(roll() * list.length)], notes = [];
+  const roll = dice(seed), pick = (list) => list[Math.floor(roll() * list.length)], notes = [], rung = {};
   let t = 0, chord = null;
   for (const p of parts) for (const b of p.bars) for (const e of b.events) if (!chord && e.chord) chord = e.chord;
   for (const part of parts) for (const time of [1, 2]) {
@@ -116,10 +137,13 @@ export function hands(parts, pass, seed) {
       } else {
         const how = manner[bi < 4 ? 0 : 1], last = bi === 7 && time === 2;
         if (how === 'vamp') {
-          for (const slot of [2, 6]) { const f = shape(chords[slot], Math.max(3, neck)); if (f) for (const s of [4, 3, 2]) { notes.push({ t: t + slot + (4 - s) * 0.02, s, f: f[s], how: 'pick', v: 0.3, near: 0.1 }); notes.push({ t: t + slot + 0.8, s, f: f[s], how: 'stop' }); } }
+          for (const slot of [2, 6]) { const f = around(shape(chords[slot], Math.max(3, neck)), chords[slot], leaning(bar, slot, chords[slot])); if (f) for (const s of [4, 3, 2]) { notes.push({ t: t + slot + (4 - s) * 0.02, s, f: f[s], how: 'pick', v: 0.3, near: 0.1 }); notes.push({ t: t + slot + 0.8, s, f: f[s], how: 'stop' }); } }
           if (last) for (const [i, s] of [3, 2, 5].entries()) notes.push({ t: t + 5 + i, s, f: s === 5 ? 0 : (shape(chords[7], 0) || {})[s] || 0, how: 'pick', v: 0.5, near: 0.08 });
         } else ROLLS[how].forEach((s, slot) => {
-          const f = s === 5 ? 0 : (shape(chords[slot], neck) || {})[s]; if (f === undefined) return;
+          const lean = leaning(bar, slot, chords[slot]), f = s === 5 ? 0 : (around(shape(chords[slot], neck), chords[slot], lean) || {})[s];
+          for (const q of [1, 2, 3, 4]) if (nextDoor(rung[q], lean, chords[slot])) { notes.push({ t: Math.max(0, t + slot - 0.06), s: q, f: 0, how: 'stop' }); rung[q] = NaN; }   // still ringing next door: that finger's up before they land
+          if (f === undefined) return;
+          if (s < 5) rung[s] = midi(s, f);                       // the fifth string drones, whoever's leaning
           notes.push({ t: t + slot, s, f, how: 'pick', v: (slot === 0 || slot === 3 || slot === 6 ? 0.38 : 0.29) * (bi % 4 === 3 ? 1.1 : 1), near: 0.095 });
         });
       }
