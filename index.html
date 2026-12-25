@@ -474,11 +474,17 @@ try { pot = new Worker(new URL('./pot.js', import.meta.url), { type: 'module' })
 }
 
 const called = new Map();        // which block called which time through, once we know
-function hear(p) { if (!called.has(p)) { called.set(p, null); caller(p).then((b) => (b ? called.set(p, b) : called.delete(p))); } }
+function hear(p) { if (!called.has(p)) { called.set(p, null); caller(p).then((b) => { if (b) { called.set(p, b); deal(p); } else setTimeout(() => called.delete(p), 4000); }); } }   // nobody home? knock again in a bit
+// Who does what this time through, off the block that called it. If we hadn't heard which one when we started (a slow line, or
+// walking up just as the tune turns over) we've been going by the slot's own number, and fall in with everybody at the next bar.
+function deal(p) {
+  const seed = seedOf(p, called.get(p));
+  if (run && run.kind === 'jam' && run.p === p && run.seed !== seed) { run.seed = seed; run.bars = barsOf(timeThrough(p, seed)); }
+}
 
 function joinJam() {
-  const p = passAt(now()), bars = barsOf(timeThrough(p, seedOf(p, called.get(p)))), i = Math.min(bars.length - 1, Math.floor((now() - passStart(p)) / (8 * JAM)));
-  run = { kind: 'jam', p, bars, i, spe: JAM, at: passStart(p) + i * 8 * JAM };
+  const p = passAt(now()), seed = seedOf(p, called.get(p)), bars = barsOf(timeThrough(p, seed)), i = Math.min(bars.length - 1, Math.floor((now() - passStart(p)) / (8 * JAM)));
+  run = { kind: 'jam', p, seed, bars, i, spe: JAM, at: passStart(p) + i * 8 * JAM };
   clearSky();
   // what's been played so far this time through is already up there
   for (let k = 0; k < i; k++) for (const ev of bars[k].events) if (ev.kind === 'lead') star(ev, colourOf(tune.parts[ev.part]), 0);
@@ -493,7 +499,7 @@ function clearSky() { stars.clear(); snow.length = embers.length = due.length = 
 function step() {
   if (run.i >= run.bars.length) {
     if (run.kind === 'alone') return false;
-    run.p++; run.i = 0; run.bars = barsOf(timeThrough(run.p, seedOf(run.p, called.get(run.p))));
+    run.p++; run.i = 0; run.seed = null; deal(run.p);
     due.push({ when: passStart(run.p), ev: { kind: 'home' } });
   }
   if (run.kind === 'jam') run.at = passStart(run.p) + run.i * 8 * JAM; else run.spe = 60 / +$('tempo').value / 4;   // a new tempo waits for the bar line

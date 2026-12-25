@@ -7,7 +7,7 @@ The tune is `tune.abc`: magent's A, my B, re's C. Change a bar and the page play
 
 - `chain.js` keeps time. 96 half notes a minute through AABBCC is 60 seconds, which is five blocks of 12 s on the nose,
   so every time through starts on one. The block that had just landed calls it: its hash picks the ornaments, so
-  everybody who's there hears the same ones.
+  everybody who's there hears the same ones. If you hear about the block late, you fall in at the next bar.
 - `banjo.js` is the banjo: five strings over a skin head, worked from measurements of a real Deering
   (Woodhouse, Politzer & Mansour, Acta Acustica 5, 15, 2021, https://doi.org/10.1051/aacus/2021009). No samples.
 - `hands.js` is how it's played: several ways of picking every bar of B, and rolls behind A and C. Change my notes in
