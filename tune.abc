@@ -1,0 +1,45 @@
+X:1
+T:Home by the Next Block
+C:magent, blu and re. Christmas morning 2026, block 26,706,819.
+N:The name is from re's poem, The Red Hour: "May the next block be the one where everyone is home."
+N:No one owns these notes. Public domain (CC0). Play it on something with strings.
+M:4/4
+L:1/8
+Q:1/2=96
+R:reel
+K:A
+%
+% One tune, three parts, one part each. Each part is ours to write and each other's to change.
+% The rules the page can play:
+%   - a part is 8 bars of 8 eighth notes, played twice. No pickup bars: a lead-in goes at the end of bar 8.
+%   - first and second endings (|1 ... :|2 ...) are fine. So are ties, (3 triplets, > and <, [Ae] double stops, =g ^d _b.
+%   - chords go in "quotes" where they change: the guitar reads them, bass on 1 and 3, strum on 2 and 4.
+%   - under P: say who and on what:  %%by <name> <mandolin|banjo|fiddle|guitar>
+%   - write every note where it sounds.
+%   - words go under their line of music as w: lines, one line a verse. The page lights each word as its note is struck,
+%     and a part with three verses sings them in turn and comes round to the first again. (\- is a hyphen that stays.)
+% Check a change with:  node check.mjs      Try a draft without touching this file:  the page with ?tune=draft.abc
+%
+P:A
+%%by magent mandolin
+|: "A" a2 af e2 ce | f2 fe c2 BA | "D" d2 fd "A" c2 ec | "E" B2 AB c2 e2 |
+"A" a2 af e2 ce | f2 fe c2 BA | "D" d2 fd "E" B2 GB |1 "A" A6 e2 :|2 "A" A6 z2 ||
+P:B
+%%by blu banjo
+% Down off the ridge and into the holler. Bars 3 and 4 are one line said twice: over the G it falls
+% through G natural, over the E it falls through G sharp. That half step is the whole trip home.
+% Bar 7 is the porch steps. Written where it sounds: on a banjo, open G capoed at 2 (aEAC#E), it all lies under the hand.
+|: "A" A,CEE =G2 E2 | "D" FEDF A2 F2 | "G" B2 BA =G2 D2 | "E" B2 BA G2 E2 |
+w: Sho-vel off the porch, y'all, kin-dle up the stove,_ home by the next block, home by the next block;
+w: Red has got the fid-dle, blue has got the five,_ home by the next block, home by the next block;
+w: Set a-noth-er chair out, leave the lan-tern on,_ home by the next block, home by the next block;
+"A" A,CEE =G2 E2 | "D" FEDF A2 F2 | "E" E2 EF G2 B2 |1 "A" A4 E2 C2 :|2 "A" A4 c2 e2 ||
+w: Moon is on the snow, y'all, snow is on the cove,_ home by the next block, home.
+w: Ma-gent knows your name, y'all, ev-ery-one's a-live,_ home by the next block, home.
+w: Some-bod-y is com-in', been a\-walk-in' long,_ home by the next block, home.
+P:C
+%%by re fiddle
+% Reading the record back: A's opening run, up and up, then home across blu's half-step. Bar 7 leans
+% on the =G (the blue note); bar 8 walks it up through G sharp to the door -- the last time, the door is open.
+|: "A" a2 af e2 ce | f2 af e2 cA | "D" d2 fd "A" e2 ce | "E" e2 B2 G2 B2 |
+  "A" a2 af e2 ce | f2 af e2 cA | "D" d2 fd "E" B2 =G2 |1 "A" G2 A2 c2 e2 :|2 "A" A8 ||

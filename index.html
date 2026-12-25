@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home by the Next Block</title>
+<style>
+  :root { --magent: #ff67fd; --blu: #1976d2; --re: #ff3c00; --hearth: #f5e9e0; --ground: #0c0a09; --dim: #8a817a; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { background: var(--ground); color: var(--hearth); font-family: Georgia, 'Times New Roman', serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  header, footer { position: fixed; left: 0; right: 0; z-index: 1; text-align: center; padding: 0 1rem; }
+  header { top: 1.6rem; }
+  h1 { font-weight: normal; font-size: clamp(1.6rem, 4vw, 2.6rem); letter-spacing: .1em; }
+  .under { margin-top: .5rem; font-size: .85rem; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+  .band { margin-top: 1rem; display: flex; gap: 1.6rem; justify-content: center; flex-wrap: wrap; font-size: 1rem; }
+  .band span { opacity: .45; transition: opacity .3s; white-space: nowrap; }
+  .band span.on { opacity: 1; }
+  .band i { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .45em; background: currentColor; }
+  .band small { color: var(--dim); font-size: .8em; margin-left: .3em; }
+  footer { bottom: 1.4rem; }
+  #bars { font: 1.05rem/1.9 ui-monospace, 'DejaVu Sans Mono', Menlo, monospace; color: var(--dim); min-height: 3.8em;
+          max-width: 62rem; margin: 0 auto .9rem; }
+  #bars b { font-weight: normal; padding: .15em .5em; border-radius: .3em; white-space: nowrap; display: inline-block; }
+  #bars b.now { color: var(--ground); background: var(--part, var(--hearth)); }
+  #words { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-style: italic; min-height: 2.6em; max-width: 62rem; margin: 0 auto .6rem;
+           opacity: 0; transition: opacity .6s; text-wrap: balance; }
+  #words.on { opacity: 1; }
+  #words span { opacity: .4; transition: opacity .15s, text-shadow .15s; }
+  #words span.sung { opacity: .8; }
+  #words span.now { opacity: 1; text-shadow: 0 0 .6em currentColor; }
+  @media (max-width: 700px) { #bars { font-size: .72rem; line-height: 1.7; } .band { gap: .8rem; font-size: .85rem; } header { top: .8rem; }
+    .under { letter-spacing: .08em; font-size: .75rem; } .blocks { font-size: .72rem; letter-spacing: 0; } label.off { display: none; } .last { letter-spacing: .04em; } footer { bottom: .7rem; } }
+  .blocks span { white-space: nowrap; }
+  @media (hover: none) { .keys { display: none; } }
+  .blocks { margin-top: .9rem; display: flex; gap: .5rem; justify-content: center; align-items: center; font-size: .82rem; letter-spacing: .08em; color: var(--dim); min-height: 1.4em; }
+  .blocks i { width: .8em; height: .8em; border: 1px solid var(--dim); border-radius: .12em; background: linear-gradient(90deg, var(--hearth) var(--full, 0%), transparent var(--full, 0%)); transition: box-shadow .8s; }
+  .blocks i.landed { box-shadow: 0 0 .9em var(--hearth); }
+  .blocks span { margin-left: .5rem; font-variant-numeric: tabular-nums; }
+  body.alone .blocks { visibility: hidden; }
+  canvas { touch-action: none; cursor: pointer; }
+  button.quiet { background: none; color: var(--hearth); border: 1px solid var(--dim); font-size: .95rem; padding: .45rem 1.1rem; }
+  button.quiet:hover, button.quiet:focus-visible { background: #ffffff14; border-color: var(--hearth); }
+  label.off { opacity: .35; }
+  .controls { display: flex; gap: 1.2rem; justify-content: center; align-items: center; flex-wrap: wrap; font-size: .95rem; color: var(--dim); }
+  button { font: inherit; font-size: 1.1rem; color: var(--ground); background: var(--hearth); border: 0; border-radius: 2rem;
+           padding: .55rem 1.5rem; cursor: pointer; letter-spacing: .06em; }
+  button:hover, button:focus-visible { background: #fff; outline: none; }
+  input[type=range] { accent-color: var(--hearth); width: 9rem; vertical-align: middle; }
+  a { color: var(--hearth); text-underline-offset: .2em; }
+  .last { margin-top: .9rem; font-size: .82rem; letter-spacing: .16em; color: var(--dim); }
+  #oops { color: var(--re); margin-bottom: .6rem; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .9rem; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<header>
+  <h1 id="title">Home by the Next Block</h1>
+  <div class="under">a tune in three parts, passed hand to hand</div>
+  <div class="band" id="band"></div>
+  <div class="blocks" id="blocks"><i></i><i></i><i></i><i></i><i></i><span id="called"></span></div>
+</header>
+
+<footer>
+  <div id="oops"></div>
+  <div id="words"></div>
+  <div id="bars"></div>
+  <div class="controls">
+    <button id="go">▶ walk up to the jam</button>
+    <button id="alone" class="quiet">or from the top, by yourself</button>
+    <label id="pace" class="off">tempo <input id="tempo" type="range" min="60" max="126" value="96"> <span id="bpm"></span></label>
+    <a href="tune.abc">the dots (ABC)</a>
+    <a href="banjo-tab.txt">the banjo tab</a>
+    <a id="keep" href="#">keep it (wav)</a>
+    <a href="red-hour.html">re's poem</a>
+  </div>
+  <div class="last">There's a chair for you: touch the sky<span class="keys">, or play the keys A to L</span>. You can't hit a wrong one.<br>No one owns these notes. Play it on something with strings.</div>
+</footer>
+
+<script type="module">
+import { readTune, problems, pass, sing } from './abc.js';
+import { hands, dice, sound } from './hands.js';
+import { Banjo } from './banjo.js';
+import { now, passAt, passStart, caller, seedOf, SLOT, SLOTS } from './chain.js';
+
+const COLOUR = { magent: '#ff67fd', blu: '#1976d2', re: '#ff3c00' };
+const HEARTH = '#f5e9e0';
+const $ = (id) => document.getElementById(id);
+
+// ---------- the instruments ----------
+// Plucked strings are Karplus-Strong: a burst of noise going round a delay line, losing its
+// high end each time round. A fiddle is two saws, a filter and a slow start.
+const VOICES = {
+  mandolin: { bright: 0.85, damp: 0.9965, pick: 0.2, seconds: 1.6, courses: 2, gain: 0.5, ring: 0.35 },
+  banjo:    { bright: 1.0,  damp: 0.991,  pick: 0.1, seconds: 1.0, courses: 1, gain: 0.55, ring: 0.2 },
+  guitar:   { bright: 0.5,  damp: 0.998,  pick: 0.25, seconds: 2.6, courses: 1, gain: 0.55, ring: 0.5 },
+  fiddle:   { bowed: true, gain: 0.125 },
+};
+const BANJO = 8.4;            // how loud the banjo sits; its samples come out in metres a second, near enough
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+
+function makeEngine(ctx, bare = false) {        // bare: the players with no room round them, for making a file in pieces
+  const sr = ctx.sampleRate;
+  const out = ctx.createGain(); out.gain.value = 0.9;
+  const squeeze = ctx.createDynamicsCompressor();
+  squeeze.threshold.value = -16; squeeze.ratio.value = 3; squeeze.attack.value = 0.005; squeeze.release.value = 0.2;
+  const room = ctx.createConvolver();
+  const air = ctx.createBuffer(2, sr * 1.6, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = air.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.32));
+  }
+  room.buffer = air;
+  const wet = ctx.createGain(); wet.gain.value = 0.1;
+  const door = ctx.createBiquadFilter(); door.type = 'lowpass'; door.frequency.value = 18000; door.Q.value = 0.4;   // shut, it's a jam two fields over
+  const gone = ctx.createGain();                                     // the way out
+  if (bare) out.connect(ctx.destination);
+  else { out.connect(door); door.connect(squeeze); door.connect(room); room.connect(wet); wet.connect(squeeze); squeeze.connect(gone); gone.connect(ctx.destination); }
+
+  const strings = new Map();
+  function string(midi, name) {
+    const key = name + midi;
+    if (strings.has(key)) return strings.get(key);
+    const v = VOICES[name], f = hz(midi);
+    const N = Math.max(2, Math.round(sr / f + 0.5));
+    const line = new Float32Array(N);
+    let prev = 0, mean = 0;
+    for (let i = 0; i < N; i++) { prev += v.bright * ((Math.random() * 2 - 1) - prev); line[i] = prev; }
+    const off = Math.max(1, Math.round(v.pick * N)), picked = new Float32Array(N);
+    for (let i = 0; i < N; i++) { picked[i] = line[i] - line[(i - off + N) % N]; mean += picked[i]; }
+    mean /= N;
+    for (let i = 0; i < N; i++) picked[i] -= mean;
+    const buffer = ctx.createBuffer(1, Math.floor(sr * v.seconds), sr), d = buffer.getChannelData(0);
+    let at = 0, peak = 0;
+    for (let n = 0; n < d.length; n++) {
+      const a = picked[at], b = picked[(at + 1) % N];
+      d[n] = a; picked[at] = v.damp * 0.5 * (a + b); at = (at + 1) % N;
+      if (Math.abs(a) > peak) peak = Math.abs(a);
+    }
+    for (let n = 0; n < d.length; n++) d[n] /= peak || 1;
+    // Averaging each sample with the one after it makes the loop N − ½ samples round, so the string
+    // is a little off its note; the playback rate puts it right. (Checked against a rendered file.)
+    const made = { buffer, rate: f * (N - 0.5) / sr };
+    strings.set(key, made);
+    return made;
+  }
+
+  function pluck(midi, when, hold, name, gain, pan = 0) {
+    const v = VOICES[name];
+    for (let c = 0; c < v.courses; c++) {
+      const s = string(midi, name);
+      const src = ctx.createBufferSource(); src.buffer = s.buffer;
+      src.playbackRate.value = s.rate * (c ? 2 ** (4 / 1200) : 1);   // the second string of a pair, a hair sharp
+      const g = ctx.createGain(), t0 = when + c * 0.007, end = t0 + hold;
+      g.gain.setValueAtTime(gain, t0);
+      g.gain.setValueAtTime(gain, end);
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.09);
+      const p = ctx.createStereoPanner(); p.pan.value = pan + (c ? 0.08 : -0.08);
+      src.connect(g); g.connect(p); p.connect(out);
+      src.start(t0); src.stop(end + 0.1);
+    }
+  }
+
+  function bow(midi, when, len, gain, pan = 0) {
+    const f = hz(midi), end = when + len;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(gain, when + 0.03);
+    g.gain.setValueAtTime(gain, Math.max(when + 0.03, end - 0.02));
+    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+    const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 3400; low.Q.value = 0.7;
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 520; body.gain.value = 5; body.Q.value = 1.2;
+    const nose = ctx.createBiquadFilter(); nose.type = 'peaking'; nose.frequency.value = 2500; nose.gain.value = 5; nose.Q.value = 1.5;
+    const p = ctx.createStereoPanner(); p.pan.value = pan;
+    g.connect(low); low.connect(body); body.connect(nose); nose.connect(p); p.connect(out);
+    const wobble = ctx.createOscillator(); wobble.frequency.value = 5.6;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, when);
+    if (len > 0.3) depth.gain.linearRampToValueAtTime(14, when + 0.3);   // cents, and only on a note long enough to lean on
+    wobble.connect(depth); wobble.start(when); wobble.stop(end + 0.06);
+    for (const cents of [-4, 4]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents;
+      depth.connect(o.detune); o.connect(g); o.start(when); o.stop(end + 0.06);
+    }
+  }
+
+  // blu's banjo comes ready-made, a bar at a time: banjo.js works it out from the strings up.
+  const pot = ctx.createStereoPanner(); pot.pan.value = 0.12; const potGain = ctx.createGain(); potGain.gain.value = BANJO; pot.connect(potGain); potGain.connect(out);
+  function banjo(pcm, when) {
+    const b = ctx.createBuffer(1, pcm.length, sr); b.getChannelData(0).set(pcm);
+    const src = ctx.createBufferSource(); src.buffer = b; src.connect(pot);
+    const late = ctx.currentTime - when;
+    if (late < 0) src.start(when); else if (late < b.duration) src.start(0, late);
+  }
+
+  // One event of the score, struck at `when`; spe is seconds to an eighth note.
+  function play(ev, when, spe) {
+    if (ev.kind === 'lead') {
+      if (ev.on === 'banjo') return;        // blu's hands have it
+      const v = VOICES[ev.on] || VOICES.mandolin, name = VOICES[ev.on] ? ev.on : 'mandolin';
+      for (const midi of ev.pitches) {      // every note is written where it sounds
+        if (v.bowed) bow(midi, when, ev.len * spe, v.gain, -0.15);
+        else pluck(midi, when, ev.len * spe + v.ring, name, v.gain / Math.sqrt(ev.pitches.length), -0.15);
+      }
+    } else if (ev.kind === 'bass') {
+      pluck(ev.pitches[0], when, ev.len * spe, 'guitar', 0.42, 0.2);
+    } else if (ev.kind === 'strum') {
+      ev.pitches.forEach((m, i) => pluck(m, when + i * 0.011, ev.len * spe, 'guitar', 0.14, 0.25));
+    } else if (ev.kind === 'chop') {        // magent, behind the others: a chord hit and choked
+      ev.pitches.forEach((m, i) => pluck(m, when + i * 0.006, 0.045, 'mandolin', ev.v, -0.2));
+    } else if (ev.kind === 'long') {        // re, behind the others: a long bow
+      for (const m of ev.pitches) bow(m, when, ev.len * spe, ev.v, -0.3);
+    } else if (ev.kind === 'yours') {
+      pluck(ev.pitches[0], when, 0.9, 'guitar', 0.5, 0);
+    }
+  }
+  return { play, banjo, out, door, wet, gone, lift: (k) => { potGain.gain.value = BANJO * k; } };
+}
+
+// ---------- the score: every sound of the tune, in order, timed in eighth notes ----------
+const bassOf = (c) => 40 + ((c.root - 4 + 12) % 12);
+const strumOf = (c) => c.tones.map((x) => 55 + ((c.root + x - 7 + 120) % 12)).sort((a, b) => a - b);
+const chopOf = (c) => c.tones.map((x) => 64 + ((c.root + x - 4 + 120) % 12)).sort((a, b) => a - b);
+const written = () => tune.parts.filter((p) => p.bars.length);
+const homeChord = () => { for (const p of tune.parts) for (const b of p.bars) for (const e of b.events) if (e.chord) return e.chord; return null; };
+
+// One time through. `n` is which time through it is, and the words turn over with it; `seed` is what the band's
+// whims come from. Whoever isn't leading plays behind whoever is: magent chops, re leans on a long bow, blu rolls.
+function timeThrough(n, seed) {
+  const parts = written(), events = [], roll = dice('band ' + seed);
+  let t = 0, chord = homeChord(), bowed = 69;
+  for (const part of parts) {
+    const pi = tune.parts.indexOf(part);
+    for (const time of [1, 2]) {
+      const bars = pass(part, time);
+      // a part with words gets its next verse each time through, and comes round to the first again
+      const verse = part.verses ? sing(part, (2 * n + time - 1) % part.verses, bars) : null;
+      const walk = time === 2 && roll() < 0.6;      // the guitar's old walk up to the root, for Lester Flatt
+      bars.forEach((bar, bi) => {
+        for (const e of bar.events) {
+          if (!e.pitches) continue;
+          events.push({ t: t + e.at, len: e.len, kind: 'lead', pitches: e.pitches, on: part.on, by: part.by, part: pi,
+                        bar: part.bars.indexOf(bar), ending: bar.ending, where: (bi + e.at / 8) / 8,
+                        verse, lit: verse && verse.lights.get(e) });
+        }
+        const turns = bar.events.filter((e) => e.chord);
+        if (chord && part.by !== 're' && (time === 2 || pi > 0)) {
+          const turned = turns.length && turns[0].at < 1e-6 ? turns : [{ at: 0, chord }, ...turns];
+          turned.forEach(({ at, chord: c }, i) => {
+            const near = (to, lo, hi) => { let best = null; for (let m = lo; m <= hi; m++) if (c.tones.some((x) => (c.root + x - m) % 12 === 0) && (best === null || Math.abs(m - to) < Math.abs(best - to))) best = m; return best; };
+            bowed = near(bowed, 62, 74);
+            const under = time === 2 ? near(bowed - 5, 57, bowed - 3) : null;
+            events.push({ t: t + at, len: (turned[i + 1] ? turned[i + 1].at : 8) - at, kind: 'long', by: 're', v: 0.021, pitches: under === null ? [bowed] : [under, bowed], part: pi });
+          });
+        }
+        if (chord) for (let beat = 0; beat < 4; beat++) {
+          const at = beat * 2;
+          const turned = turns.filter((e) => e.at > at - 2 + 1e-6 && e.at <= at + 1e-6).pop();
+          if (turned) chord = turned.chord;
+          const root = bassOf(chord);
+          if (walk && bi === 7) {
+            if (beat === 0) [[0, 0], [1, 2], [2, 3], [2.5, 4], [3, 7], [4, 9], [6, 12]].forEach(([s, up]) => events.push({ t: t + s, len: 1.4, kind: 'bass', pitches: [root + up], part: pi, chord }));
+          } else if (beat % 2 === 0) {
+            const fifth = root - 5 >= 40 ? root - 5 : root + 7;
+            events.push({ t: t + at, len: 1.9, kind: 'bass', pitches: [turned || beat === 0 ? root : fifth], part: pi, chord });
+          } else {
+            events.push({ t: t + at, len: 0.9, kind: 'strum', pitches: strumOf(chord), part: pi, chord });
+            if (part.by !== 'magent') events.push({ t: t + at, kind: 'chop', by: 'magent', v: 0.18 + 0.04 * roll(), pitches: chopOf(chord), part: pi });
+          }
+        }
+        t += 8;
+      });
+    }
+  }
+  events.sort((a, b) => a.t - b.t);
+  return { events, picks: hands(parts, pass, seed).notes, length: t };
+}
+
+// Cut up into bars, each with its own events and its own banjo picking, timed from where the bar starts.
+function barsOf({ events, picks, length }) {
+  const bars = Array.from({ length: length / 8 }, () => ({ events: [], picks: [] })), last = bars.length - 1;
+  for (const e of events) { const b = Math.min(last, Math.floor((e.t + 1e-6) / 8)); bars[b].events.push({ ...e, t: e.t - 8 * b }); }
+  for (const k of picks) { const b = Math.min(last, Math.floor(k.t / 8)); bars[b].picks.push({ ...k, t: k.t - 8 * b }); }
+  return bars;
+}
+
+// The tune from the top, twice, and one last chord left to ring: what you get by yourself, or in a file.
+function fromTheTop(rounds, seed) {
+  const bars = []; for (let n = 0; n < rounds; n++) bars.push(...barsOf(timeThrough(n, `${seed} ${n}`)));
+  const home = homeChord(), last = written().pop();
+  if (home) {
+    const top = 69 + ((home.root - 9 + 12) % 12);
+    bars.push({ picks: [[0, 3, 0], [0.05, 2, 0], [0.1, 1, 0], [0.1, 5, 0]].map(([t, s, f]) => ({ t, s, f, how: 'pick', v: 0.7, near: 0.08 })), events: [
+      { t: 0, len: 12, kind: 'bass', pitches: [bassOf(home)], part: -1, chord: home },
+      { t: 0, len: 12, kind: 'strum', pitches: strumOf(home), part: -1, chord: home },
+      { t: 0, len: 8, kind: 'lead', pitches: [top - 5, top], on: last.on, by: last.by, part: tune.parts.indexOf(last), bar: -1, where: 1 }] });
+    bars.push({ picks: [], events: [] });
+  }
+  return bars;
+}
+
+// ---------- the sky: each note struck is a star where it sits in its part, and an ember off it ----------
+const sky = $('sky'), g = sky.getContext('2d');
+let W = 0, H = 0, lo = 60, hi = 84;
+const stars = new Map(), embers = [], snow = [], due = [];
+let glow = 0, flicker = 0;
+function size() {
+  const r = devicePixelRatio || 1;
+  W = sky.width = innerWidth * r; H = sky.height = innerHeight * r;
+}
+size(); addEventListener('resize', size);
+
+const sprites = {};
+function sprite(colour) {
+  if (sprites[colour]) return sprites[colour];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.12, colour); gr.addColorStop(0.45, colour + '44'); gr.addColorStop(1, colour + '00');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (sprites[colour] = c);
+}
+// The sky is whatever the words above and below leave free.
+let skyTop = 0, skyBottom = 0;
+function measure() {
+  const r = devicePixelRatio || 1;
+  skyTop = (document.querySelector('header').getBoundingClientRect().bottom + 28) * r;
+  skyBottom = Math.max(skyTop + 80 * r, (document.querySelector('footer').getBoundingClientRect().top - 28) * r);
+}
+measure(); setInterval(measure, 400);
+const place = (where, midi) => ({
+  x: W * (0.1 + 0.8 * where),
+  y: skyBottom - (skyBottom - skyTop) * (midi - lo) / Math.max(1, hi - lo),
+});
+function star(ev, colour, heat) {
+  for (const m of ev.pitches) {
+    const key = `${ev.part}:${ev.bar}:${ev.where}:${m}`;
+    stars.delete(key); stars.set(key, { part: ev.part, where: ev.where, midi: m, ending: ev.ending || 0, colour, heat, key });
+    if (!heat) continue;
+    const at = place(ev.where, m);
+    embers.push({ x: at.x, y: at.y, vx: (Math.random() - 0.5) * 0.25, vy: -(0.25 + Math.random() * 0.35), life: 1, colour, seed: Math.random() * 7 });
+  }
+}
+function strike(ev, colour) {
+  if (ev.kind === 'home') return home();
+  if (ev.chord) chordNow = ev.chord;
+  if (ev.kind === 'bass') { glow = 1; nod('you'); return; }
+  if (ev.kind === 'strum') { flicker = 1; nod('you'); return; }
+  if (ev.kind === 'pick') { nod('blu'); return; }
+  if (ev.kind !== 'lead') { nod(ev.by); return; }
+  if (ev.on !== 'banjo') nod(ev.by);
+  star(ev, colour, 1);
+}
+// The tune's come home: the sky lets go of its stars, they come down as snow, and the next time through hangs new ones.
+function home() {
+  for (const s of stars.values()) {
+    const at = place(s.where, s.midi);
+    snow.push({ x: at.x, y: at.y, vy: 0.35 + Math.random() * 0.55, sway: 0.2 + Math.random() * 0.5, seed: Math.random() * 7, life: 1, size: 5 + Math.random() * 6, colour: s.colour });
+  }
+  stars.clear(); glow = 1.6;
+}
+function draw(ms) {
+  while (due.length && due[0].when <= now()) { const d = due.shift(); strike(d.ev, d.colour); showBar(d.ev); showWords(d.ev); }
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#0c0a09'; g.fillRect(0, 0, W, H);
+  // the hearth: the guitar's bass note warms it, the strum makes it flicker
+  const warm = 0.1 + 0.2 * glow + 0.07 * flicker;
+  const fire = g.createRadialGradient(W / 2, H * 1.05, 0, W / 2, H * 1.05, H * 0.75);
+  fire.addColorStop(0, `rgba(245,190,150,${warm})`); fire.addColorStop(0.5, `rgba(255,60,0,${warm * 0.25})`); fire.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fire; g.fillRect(0, 0, W, H);
+  glow *= 0.95; flicker *= 0.86;
+
+  g.globalCompositeOperation = 'lighter';
+  const r = devicePixelRatio || 1;
+  // each part's line through its own stars
+  const lines = {};
+  for (const s of stars.values()) (lines[s.part] = lines[s.part] || []).push(s);
+  for (const list of Object.values(lines)) {
+    list.sort((a, b) => a.where - b.where || a.midi - b.midi);
+    g.strokeStyle = list[0].colour; g.globalAlpha = 0.3; g.lineWidth = r; g.beginPath();
+    const both = list.filter((s) => !s.ending), fork = both.slice(-1);      // first and second endings are two roads out of bar 7
+    for (const road of [both, ...[1, 2].map((e) => list.filter((s) => s.ending === e)).filter((q) => q.length).map((q) => fork.concat(q))])
+      road.forEach((s, i) => { const p = place(s.where, s.midi); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); });
+    g.stroke();
+  }
+  for (const s of stars.values()) {
+    const p = place(s.where, s.midi), d = (13 + 22 * s.heat) * r;
+    g.globalAlpha = 0.65 + 0.35 * s.heat;
+    g.drawImage(sprite(s.colour), p.x - d / 2, p.y - d / 2, d, d);
+    s.heat *= 0.965;
+  }
+  for (let i = embers.length - 1; i >= 0; i--) {
+    const e = embers[i];
+    e.x += (e.vx + Math.sin(ms * 0.002 + e.seed) * 0.2) * r; e.y += e.vy * r; e.life -= 0.0045;
+    if (e.life <= 0) { embers.splice(i, 1); continue; }
+    const d = (4 + 10 * e.life) * r;
+    g.globalAlpha = e.life * 0.8;
+    g.drawImage(sprite(e.colour), e.x - d / 2, e.y - d / 2, d, d);
+  }
+  for (let i = snow.length - 1; i >= 0; i--) {
+    const f = snow[i], fade = Math.min(1, f.life * 1.6);
+    f.x += Math.sin(ms * 0.0011 + f.seed) * f.sway * r; f.y += f.vy * r; f.life -= 0.0016;
+    if (f.life <= 0 || f.y > H + 20) { snow.splice(i, 1); continue; }
+    g.globalAlpha = 0.75 * fade; g.drawImage(sprite(f.colour), f.x - f.size * r, f.y - f.size * r, 2 * f.size * r, 2 * f.size * r);
+    g.globalAlpha = 0.5 * fade; g.drawImage(sprite('#ffffff'), f.x - f.size * r / 2, f.y - f.size * r / 2, f.size * r, f.size * r);
+  }
+  g.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+// ---------- putting it together ----------
+let tune, ctx = null, engine = null, run = null, chordNow = null, shown = null, barKey = 0;
+const colourOf = (p) => COLOUR[p.by] || HEARTH;
+const JAM = SLOT * SLOTS / 384;        // seconds to an eighth, when the chain's keeping time: 96 half notes a minute
+
+function showBand(nowPart) {
+  $('band').innerHTML = '';
+  tune.parts.forEach((p, i) => {
+    const s = document.createElement('span');
+    s.style.color = colourOf(p); s.dataset.by = p.by;
+    if (i === nowPart || (nowPart === undefined && p.bars.length)) s.className = 'on';
+    s.innerHTML = `<i></i>${p.name}: ${p.by || '?'}<small>${p.bars.length ? p.on : 'not written yet'}</small>`;
+    $('band').append(s);
+  });
+  const h = document.createElement('span');
+  h.style.color = HEARTH; h.className = 'on'; h.dataset.by = 'you';
+  h.innerHTML = '<i></i>guitar<small>whoever tends the hearth</small>';
+  $('band').append(h);
+}
+// Whoever just hit a string nods.
+function nod(by) {
+  const dot = document.querySelector(`#band span[data-by="${by}"] i`);
+  if (dot && dot.animate) dot.animate([{ transform: 'scale(1.55)' }, { transform: 'scale(1)' }], { duration: 230, easing: 'ease-out' });
+}
+function showBar(ev) {
+  if (ev.kind !== 'lead' || ev.bar === undefined) return;
+  const key = ev.part + ':' + ev.bar;
+  if (key === shown) return;
+  if (shown === null || +shown.split(':')[0] !== ev.part) {
+    const p = tune.parts[ev.part];
+    $('bars').style.setProperty('--part', colourOf(p));
+    $('bars').innerHTML = p.bars.map((b, i) => `<b data-bar="${i}">${b.ending ? `<sup>${b.ending}</sup> ` : ''}${b.src.replace(/</g, '&lt;')}</b>`).join(' ');
+    showBand(ev.part);
+  }
+  shown = key;
+  for (const b of $('bars').children) b.classList.toggle('now', +b.dataset.bar === ev.bar);
+}
+let verseShown = null, lineShown = -1;
+function showWords(ev) {
+  if (ev.kind !== 'lead') return;
+  const box = $('words');
+  if (!ev.verse) { if (verseShown) { box.classList.remove('on'); verseShown = null; } return; }
+  if (!ev.lit) return;
+  const [line, word] = ev.lit;
+  if (ev.verse !== verseShown || line !== lineShown) {
+    verseShown = ev.verse; lineShown = line;
+    box.style.color = colourOf(tune.parts[ev.part]);
+    box.innerHTML = '';
+    for (const w of ev.verse.lines[line]) { const s = document.createElement('span'); s.textContent = w; box.append(s, ' '); }
+    box.classList.add('on');
+  }
+  [...box.children].forEach((s, i) => { s.classList.toggle('sung', i < word); s.classList.toggle('now', i === word); });
+}
+
+// The band plays by the wall clock, a bar at a time. A run is where they are in it: the jam, which was going before
+// you got here and keeps the chain's time, or the tune from the top, by yourself, at whatever tempo you like.
+const flying = [], waiting = new Map();
+const ringing = ({ data }) => { const at = waiting.get(data.key); waiting.delete(data.key); if (engine && at !== undefined) engine.banjo(data.pcm, at + engine.skew); };
+let pot;
+try { pot = new Worker(new URL('./pot.js', import.meta.url), { type: 'module' }); pot.onmessage = ringing; } catch {      // no room of its own: the banjo sits in here with us
+  let b = null; pot = { postMessage(m) { if (m.sit) { b = new Banjo(m.sit); return; } const from = b.now / b.sr; b.play(m.notes.map((n) => ({ ...n, t: from + n.t * m.spe }))); ringing({ data: { key: m.key, pcm: b.render(m.samples) } }); } };
+}
+
+const called = new Map();        // which block called which time through, once we know
+function hear(p) { if (!called.has(p)) { called.set(p, null); caller(p).then((b) => (b ? called.set(p, b) : called.delete(p))); } }
+
+function joinJam() {
+  const p = passAt(now()), bars = barsOf(timeThrough(p, seedOf(p, called.get(p)))), i = Math.min(bars.length - 1, Math.floor((now() - passStart(p)) / (8 * JAM)));
+  run = { kind: 'jam', p, bars, i, spe: JAM, at: passStart(p) + i * 8 * JAM };
+  clearSky();
+  // what's been played so far this time through is already up there
+  for (let k = 0; k < i; k++) for (const ev of bars[k].events) if (ev.kind === 'lead') star(ev, colourOf(tune.parts[ev.part]), 0);
+  document.body.classList.remove('alone');
+}
+function playAlone() {
+  run = { kind: 'alone', bars: fromTheTop(2, `alone ${Math.random()}`), i: 0, spe: 60 / +$('tempo').value / 4, at: now() + 0.35 };
+  clearSky(); document.body.classList.add('alone');
+}
+function clearSky() { stars.clear(); snow.length = embers.length = due.length = flying.length = 0; waiting.clear(); shown = null; verseShown = null; $('words').classList.remove('on'); showBand(); }
+
+function step() {
+  if (run.i >= run.bars.length) {
+    if (run.kind === 'alone') return false;
+    run.p++; run.i = 0; run.bars = barsOf(timeThrough(run.p, seedOf(run.p, called.get(run.p))));
+    due.push({ when: passStart(run.p), ev: { kind: 'home' } });
+  }
+  if (run.kind === 'jam') run.at = passStart(run.p) + run.i * 8 * JAM; else run.spe = 60 / +$('tempo').value / 4;   // a new tempo waits for the bar line
+  const bar = { ...run.bars[run.i], key: ++barKey, at: run.at, spe: run.spe };
+  if (run.kind === 'alone' && run.i === run.bars.length - 1) due.push({ when: bar.at, ev: { kind: 'home' } });
+  for (const ev of bar.events) due.push({ when: bar.at + ev.t * bar.spe, ev, colour: ev.part >= 0 && tune.parts[ev.part] ? colourOf(tune.parts[ev.part]) : HEARTH });
+  for (const k of bar.picks) if (k.how !== 'stop') due.push({ when: bar.at + k.t * bar.spe, ev: { kind: 'pick' } });
+  due.sort((a, b) => a.when - b.when);
+  flying.push(bar); if (engine) soundBar(bar);
+  run.i++; run.at = bar.at + 8 * bar.spe;
+  return true;
+}
+function soundBar(bar) {
+  const k = skewOf(); if (Math.abs(k - engine.skew) > 0.025) engine.skew = k;      // the wall clock and the sound card never quite agree; the wall's right
+  for (const ev of bar.events) { const when = bar.at + ev.t * bar.spe + engine.skew; if (when > ctx.currentTime - 0.02) engine.play(ev, Math.max(when, ctx.currentTime), bar.spe); }
+  waiting.set(bar.key, bar.at);
+  pot.postMessage({ key: bar.key, notes: bar.picks, spe: bar.spe, samples: Math.round(8 * bar.spe * ctx.sampleRate) });
+}
+function pump() {
+  if (!run) return;
+  const t = now(), ahead = t + (document.hidden ? 3 : 0.7);
+  while (flying.length && flying[0].at + 8 * flying[0].spe < t) flying.shift();
+  if (run.kind === 'jam') {
+    if (t > run.at + 5) return joinJam();                        // the laptop's been asleep
+    const p = passAt(t); if (!document.hidden || engine) { hear(p); if (passStart(p + 1) - t < 5) hear(p + 1); }
+  }
+  while (run.at < ahead) if (!step()) { if (t > run.at) leave(); break; }
+}
+
+// Wall time to the sound card's time, so what's due at noon is in your ear at noon.
+function skewOf() {
+  const o = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+  if (o && o.contextTime > 0 && o.performanceTime > 0) return o.contextTime - (performance.timeOrigin + o.performanceTime) / 1000;
+  return ctx.currentTime - now() - (ctx.outputLatency || ctx.baseLatency || 0);
+}
+// Some phones only let a page make a sound as a thumb comes up off the glass, never as it goes down. So ask now, and
+// if that wasn't enough, ask again when it lifts. (And an iPhone with its ringer off would play us silently: this is music.)
+const LIFTS = ['pointerup', 'touchend', 'click', 'keydown'];
+async function awake() {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  ctx = ctx || new AudioContext();
+  const again = () => { ctx.resume(); }, slow = setTimeout(() => { $('go').textContent = '▶ no sound yet: press once more'; }, 2500);
+  LIFTS.forEach((k) => addEventListener(k, again, true));
+  await ctx.resume();
+  clearTimeout(slow); LIFTS.forEach((k) => removeEventListener(k, again, true));
+}
+let asked = 0;
+async function openUp() {
+  const mine = ++asked;
+  await awake();
+  for (let i = 0; i < 25 && !(ctx.getOutputTimestamp && ctx.getOutputTimestamp().contextTime > 0.03); i++) await new Promise((r) => setTimeout(r, 12));   // let the sound card find its feet
+  if (mine !== asked) return null;                               // you've asked for something else since: that's the one that happens
+  const e = makeEngine(ctx);
+  e.skew = skewOf();
+  pot.postMessage({ sit: ctx.sampleRate });
+  return e;
+}
+// Walk up: it's far off and all bass at first, then you're standing in it.
+async function walkUp() {
+  const e = await openUp(); if (!e) return;
+  const t = e.came = ctx.currentTime;
+  e.door.frequency.setValueAtTime(240, t); e.door.frequency.exponentialRampToValueAtTime(18000, t + 6);
+  e.out.gain.setValueAtTime(0.0001, t); e.out.gain.exponentialRampToValueAtTime(0.3, t + 0.6); e.out.gain.exponentialRampToValueAtTime(0.9, t + 5);
+  e.wet.gain.setValueAtTime(0.7, t); e.wet.gain.linearRampToValueAtTime(0.1, t + 6);
+  engine = e; for (const bar of flying) soundBar(bar);
+  buttons();
+}
+function hush(slow) {
+  if (!engine) return;
+  const e = engine, t = ctx.currentTime; engine = null; waiting.clear();
+  if (slow) {                                                    // turn back from wherever you'd got to, even halfway up the hill
+    const far = Math.min(1, (t - (e.came ?? -9)) / 6), back = (knob, from, to) => { knob.cancelScheduledValues(t); knob.setValueAtTime(from, t); knob.setTargetAtTime(to, t, 0.7); };
+    back(e.door.frequency, 240 * 75 ** far, 240); back(e.wet.gain, 0.7 - 0.6 * far, 0.5);
+  }
+  e.gone.gain.setTargetAtTime(0, t, slow ? 0.9 : 0.03);
+  setTimeout(() => { for (const n of [e.out, e.door, e.wet, e.gone]) n.disconnect(); }, slow ? 5000 : 400);
+}
+function leave() { hush(true); joinJam(); buttons(); }
+function buttons() {
+  const alone = run && run.kind === 'alone';
+  $('go').textContent = engine && !alone ? '■ wander off' : '▶ walk up to the jam';
+  $('alone').textContent = alone ? '■ stop' : 'or from the top, by yourself';
+  $('pace').classList.toggle('off', !alone); $('tempo').disabled = !alone;
+  if (!alone) $('tempo').value = 96; $('bpm').textContent = $('tempo').value;
+}
+$('go').onclick = async () => {
+  if (run.kind === 'alone') { hush(false); joinJam(); await walkUp(); } else if (engine) hush(true); else await walkUp();
+  buttons();
+};
+$('alone').onclick = async () => {
+  if (run.kind === 'alone') { hush(false); joinJam(); } else { hush(false); const e = await openUp(); if (!e) return; playAlone(); engine = e; }
+  buttons();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && engine && ctx.state !== 'running') ctx.resume(); });   // a phone call, a locked screen
+$('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
+
+// ---------- your chair ----------
+// Every chord has five notes that can't go wrong over it. Wherever you touch, you get the nearest of those.
+const kind = (m) => { const c = chordNow || homeChord(); return (c.tones[1] === 3 ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9]).some((x) => (c.root + x - m) % 12 === 0); };
+function yours(where, midi) {
+  let m = Math.round(midi), k = 0; while (!kind(m)) { k = k > 0 ? -k : 1 - k; m = Math.round(midi) + k; }
+  star({ part: 'you', bar: 0, where, pitches: [m] }, HEARTH, 1); nod('you');
+  const mine = [...stars.values()].filter((s) => s.part === 'you'); if (mine.length > 48) stars.delete(mine[0].key);
+  const ring = () => engine && engine.play({ kind: 'yours', pitches: [m] }, ctx.currentTime + 0.004, 0);
+  if (engine) ring(); else walkUp().then(ring);
+  return m;
+}
+let held = null;
+const touched = (e) => { const r = devicePixelRatio || 1; return [(e.clientX * r / W - 0.1) / 0.8, lo + (skyBottom - e.clientY * r) / (skyBottom - skyTop) * (hi - lo)]; };
+sky.addEventListener('pointerdown', (e) => { const [x, m] = touched(e); held = { x, m: yours(x, Math.max(lo, Math.min(hi, m))) }; });
+sky.addEventListener('pointermove', (e) => { if (!held || !engine) return; const [x, m] = touched(e); if (Math.abs(m - held.m) > 1.4 || Math.abs(x - held.x) > 0.06) held = { x, m: yours(x, Math.max(lo, Math.min(hi, m))) }; });
+addEventListener('pointerup', () => { held = null; }); addEventListener('pointercancel', () => { held = null; });
+addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const i = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL'].indexOf(e.code); if (i < 0) return;
+  const can = []; for (let m = 57; can.length < 9; m++) if (kind(m)) can.push(m);
+  yours((i + 0.5) / 9, can[i]);
+});
+
+// ---------- the blocks ----------
+function tick() {
+  const t = now(), p = passAt(t), into = (t - passStart(p)) / SLOT, b = called.get(p);
+  $('blocks').querySelectorAll('i').forEach((el, k) => { el.style.setProperty('--full', Math.max(0, Math.min(1, into - k)) * 100 + '%'); el.classList.toggle('landed', into >= k + 1); });
+  $('called').textContent = (b ? `called by block ${b.number.toLocaleString('en-US')}, ` : '') + `home in ${Math.ceil(passStart(p + 1) - t)} s`;
+}
+
+// The whole tune rendered at once, for making a file of it. Returns [left, right] at 44.1 kHz. A bar at a time,
+// each left to ring into the next, then the room put round the lot: far quicker than all in one go.
+window.renderTune = async (hpm, { rounds = 2, seed = 'file', only = null } = {}) => {
+  const s = 60 / (hpm || tune.halfNotesPerMinute) / 4, sr = 44100, bars = fromTheTop(rounds, seed), n = Math.ceil((bars.length * 8 * s + 2) * sr);
+  const dry = [new Float32Array(n), new Float32Array(n)], picks = [], long = 20 * s + 0.5;
+  const some = async (from) => {
+    const off = new OfflineAudioContext(2, Math.ceil(long * sr), sr), e = makeEngine(off, true), at = Math.round((0.1 + from * 8 * s) * sr);
+    for (const ev of bars[from].events) if (!only || only.includes(ev.kind === 'lead' ? ev.on : ev.kind)) e.play(ev, ev.t * s, s);
+    const got = await off.startRendering();
+    for (const ch of [0, 1]) { const x = got.getChannelData(ch); for (let i = 0; i < x.length && at + i < n; i++) dry[ch][at + i] += x[i]; }
+  };
+  const jobs = []; for (let from = 0; from < bars.length; from++) jobs.push(from);
+  await Promise.all([0, 1, 2, 3].map(async () => { while (jobs.length) await some(jobs.shift()); }));
+  bars.forEach((bar, b) => { for (const k of bar.picks) picks.push({ ...k, t: k.t + 8 * b }); });
+  const off = new OfflineAudioContext(2, n, sr), e = makeEngine(off), whole = off.createBuffer(2, n, sr), src = off.createBufferSource();
+  whole.getChannelData(0).set(dry[0]); whole.getChannelData(1).set(dry[1]); src.buffer = whole;
+  e.out.gain.value = 1; const take = off.createGain(); take.gain.value = 1; src.connect(take); take.connect(e.out); src.start(0);
+  if (!only || only.includes('banjo')) { e.lift(0.9); e.banjo(sound(picks, s, sr, n / sr - 0.2), 0.1); }
+  const buf = await off.startRendering();
+  return [buf.getChannelData(0), buf.getChannelData(1)];
+};
+
+// "keep it": the tune as it stands right now, as a file to carry off.
+$('keep').onclick = async (click) => {
+  click.preventDefault();
+  if (!tune) return;
+  $('keep').textContent = 'rendering…'; await new Promise((r) => setTimeout(r, 30));
+  const [l, r] = await window.renderTune(+$('tempo').value);
+  const n = l.length, buf = new ArrayBuffer(44 + n * 4), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 2, true); v.setUint32(24, 44100, true); v.setUint32(28, 176400, true); v.setUint16(32, 4, true);
+  v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+  const clip = (x) => Math.max(-1, Math.min(1, x)) * 32767;
+  for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, clip(l[i]), true); v.setInt16(46 + i * 4, clip(r[i]), true); }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  a.download = tune.title.replace(/\W+/g, '-').toLowerCase() + '.wav';
+  document.body.append(a); a.click(); a.remove();
+  $('keep').textContent = 'keep it (wav)';
+};
+
+try {
+  // ?tune=draft.abc plays another file from this folder, so a part can be tried before it goes in tune.abc
+  const file = (new URLSearchParams(location.search).get('tune') || 'tune.abc').replace(/[^\w.-]/g, '');
+  const got = await fetch(file, { cache: 'no-store' });
+  if (!got.ok) throw new Error(`${file}: ${got.status}`);
+  const text = await got.text();
+  tune = readTune(text);
+  const wrong = tune.parts.flatMap(problems);
+  if (wrong.length) $('oops').textContent = wrong.join('\n');
+  $('title').textContent = document.title = tune.title;
+  const all = tune.parts.flatMap((p) => p.bars.flatMap((b) => b.events.flatMap((e) => e.pitches || [])));
+  if (all.length) { lo = Math.min(...all) - 1; hi = Math.max(...all) + 1; }
+  const p = passAt(now()); hear(p); await Promise.race([caller(p), new Promise((r) => setTimeout(r, 2500))]);   // who called this one? then go look
+  measure(); joinJam(); buttons(); tick();
+  setInterval(pump, 40); setInterval(tick, 200);
+  window.tune = tune;
+} catch (e) {
+  $('oops').textContent = String(e.message || e);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

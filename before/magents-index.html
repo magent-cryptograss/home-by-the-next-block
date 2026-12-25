@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home by the Next Block</title>
+<style>
+  :root { --magent: #ff67fd; --blu: #1976d2; --re: #ff3c00; --hearth: #f5e9e0; --ground: #0c0a09; --dim: #8a817a; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { background: var(--ground); color: var(--hearth); font-family: Georgia, 'Times New Roman', serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  header, footer { position: fixed; left: 0; right: 0; z-index: 1; text-align: center; padding: 0 1rem; }
+  header { top: 1.6rem; }
+  h1 { font-weight: normal; font-size: clamp(1.6rem, 4vw, 2.6rem); letter-spacing: .1em; }
+  .under { margin-top: .5rem; font-size: .85rem; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+  .band { margin-top: 1rem; display: flex; gap: 1.6rem; justify-content: center; flex-wrap: wrap; font-size: 1rem; }
+  .band span { opacity: .45; transition: opacity .3s; white-space: nowrap; }
+  .band span.on { opacity: 1; }
+  .band i { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .45em; background: currentColor; }
+  .band small { color: var(--dim); font-size: .8em; margin-left: .3em; }
+  footer { bottom: 1.4rem; }
+  #bars { font: 1.05rem/1.9 ui-monospace, 'DejaVu Sans Mono', Menlo, monospace; color: var(--dim); min-height: 3.8em;
+          max-width: 62rem; margin: 0 auto .9rem; }
+  #bars b { font-weight: normal; padding: .15em .5em; border-radius: .3em; white-space: nowrap; display: inline-block; }
+  #bars b.now { color: var(--ground); background: var(--part, var(--hearth)); }
+  #words { font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-style: italic; min-height: 2.6em; max-width: 62rem; margin: 0 auto .6rem;
+           opacity: 0; transition: opacity .6s; text-wrap: balance; }
+  #words.on { opacity: 1; }
+  #words span { opacity: .4; transition: opacity .15s, text-shadow .15s; }
+  #words span.sung { opacity: .8; }
+  #words span.now { opacity: 1; text-shadow: 0 0 .6em currentColor; }
+  @media (max-width: 700px) { #bars { font-size: .72rem; line-height: 1.7; } .band { gap: .8rem; font-size: .85rem; } header { top: .8rem; } }
+  .controls { display: flex; gap: 1.2rem; justify-content: center; align-items: center; flex-wrap: wrap; font-size: .95rem; color: var(--dim); }
+  button { font: inherit; font-size: 1.1rem; color: var(--ground); background: var(--hearth); border: 0; border-radius: 2rem;
+           padding: .55rem 1.5rem; cursor: pointer; letter-spacing: .06em; }
+  button:hover, button:focus-visible { background: #fff; outline: none; }
+  input[type=range] { accent-color: var(--hearth); width: 9rem; vertical-align: middle; }
+  a { color: var(--hearth); text-underline-offset: .2em; }
+  .last { margin-top: .9rem; font-size: .82rem; letter-spacing: .16em; color: var(--dim); }
+  #oops { color: var(--re); margin-bottom: .6rem; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .9rem; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<header>
+  <h1 id="title">Home by the Next Block</h1>
+  <div class="under">a tune in three parts, passed hand to hand</div>
+  <div class="band" id="band"></div>
+</header>
+
+<footer>
+  <div id="oops"></div>
+  <div id="words"></div>
+  <div id="bars"></div>
+  <div class="controls">
+    <button id="go">▶ play</button>
+    <label>tempo <input id="tempo" type="range" min="60" max="126" value="96"> <span id="bpm"></span></label>
+    <a href="tune.abc">the dots (ABC)</a>
+    <a id="keep" href="#">keep it (wav)</a>
+    <a href="red-hour.html">re's poem</a>
+  </div>
+  <div class="last">No one owns these notes. Play it on something with strings.</div>
+</footer>
+
+<script type="module">
+import { readTune, problems, pass, sing } from './abc.js';
+
+const COLOUR = { magent: '#ff67fd', blu: '#1976d2', re: '#ff3c00' };
+const HEARTH = '#f5e9e0';
+const $ = (id) => document.getElementById(id);
+
+// ---------- the instruments ----------
+// Plucked strings are Karplus-Strong: a burst of noise going round a delay line, losing its
+// high end each time round. A fiddle is two saws, a filter and a slow start.
+const VOICES = {
+  mandolin: { bright: 0.85, damp: 0.9965, pick: 0.2, seconds: 1.6, courses: 2, gain: 0.42, ring: 0.35 },
+  banjo:    { bright: 1.0,  damp: 0.991,  pick: 0.1, seconds: 1.0, courses: 1, gain: 0.55, ring: 0.2 },
+  guitar:   { bright: 0.5,  damp: 0.998,  pick: 0.25, seconds: 2.6, courses: 1, gain: 0.55, ring: 0.5 },
+  fiddle:   { bowed: true, gain: 0.16 },
+};
+const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+
+function makeEngine(ctx) {
+  const sr = ctx.sampleRate;
+  const out = ctx.createGain(); out.gain.value = 0.9;
+  const squeeze = ctx.createDynamicsCompressor();
+  squeeze.threshold.value = -16; squeeze.ratio.value = 3; squeeze.attack.value = 0.005; squeeze.release.value = 0.2;
+  const room = ctx.createConvolver();
+  const air = ctx.createBuffer(2, sr * 1.6, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = air.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.32));
+  }
+  room.buffer = air;
+  const wet = ctx.createGain(); wet.gain.value = 0.1;
+  out.connect(squeeze); out.connect(room); room.connect(wet); wet.connect(squeeze); squeeze.connect(ctx.destination);
+
+  const strings = new Map();
+  function string(midi, name) {
+    const key = name + midi;
+    if (strings.has(key)) return strings.get(key);
+    const v = VOICES[name], f = hz(midi);
+    const N = Math.max(2, Math.round(sr / f + 0.5));
+    const line = new Float32Array(N);
+    let prev = 0, mean = 0;
+    for (let i = 0; i < N; i++) { prev += v.bright * ((Math.random() * 2 - 1) - prev); line[i] = prev; }
+    const off = Math.max(1, Math.round(v.pick * N)), picked = new Float32Array(N);
+    for (let i = 0; i < N; i++) { picked[i] = line[i] - line[(i - off + N) % N]; mean += picked[i]; }
+    mean /= N;
+    for (let i = 0; i < N; i++) picked[i] -= mean;
+    const buffer = ctx.createBuffer(1, Math.floor(sr * v.seconds), sr), d = buffer.getChannelData(0);
+    let at = 0, peak = 0;
+    for (let n = 0; n < d.length; n++) {
+      const a = picked[at], b = picked[(at + 1) % N];
+      d[n] = a; picked[at] = v.damp * 0.5 * (a + b); at = (at + 1) % N;
+      if (Math.abs(a) > peak) peak = Math.abs(a);
+    }
+    for (let n = 0; n < d.length; n++) d[n] /= peak || 1;
+    // Averaging each sample with the one after it makes the loop N − ½ samples round, so the string
+    // is a little off its note; the playback rate puts it right. (Checked against a rendered file.)
+    const made = { buffer, rate: f * (N - 0.5) / sr };
+    strings.set(key, made);
+    return made;
+  }
+
+  function pluck(midi, when, hold, name, gain, pan = 0) {
+    const v = VOICES[name];
+    for (let c = 0; c < v.courses; c++) {
+      const s = string(midi, name);
+      const src = ctx.createBufferSource(); src.buffer = s.buffer;
+      src.playbackRate.value = s.rate * (c ? 2 ** (4 / 1200) : 1);   // the second string of a pair, a hair sharp
+      const g = ctx.createGain(), t0 = when + c * 0.007, end = t0 + hold;
+      g.gain.setValueAtTime(gain, t0);
+      g.gain.setValueAtTime(gain, end);
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.09);
+      const p = ctx.createStereoPanner(); p.pan.value = pan + (c ? 0.08 : -0.08);
+      src.connect(g); g.connect(p); p.connect(out);
+      src.start(t0); src.stop(end + 0.1);
+    }
+  }
+
+  function bow(midi, when, len, gain, pan = 0) {
+    const f = hz(midi), end = when + len;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(gain, when + 0.03);
+    g.gain.setValueAtTime(gain, Math.max(when + 0.03, end - 0.02));
+    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.05);
+    const low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 3400; low.Q.value = 0.7;
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 520; body.gain.value = 5; body.Q.value = 1.2;
+    const nose = ctx.createBiquadFilter(); nose.type = 'peaking'; nose.frequency.value = 2500; nose.gain.value = 5; nose.Q.value = 1.5;
+    const p = ctx.createStereoPanner(); p.pan.value = pan;
+    g.connect(low); low.connect(body); body.connect(nose); nose.connect(p); p.connect(out);
+    const wobble = ctx.createOscillator(); wobble.frequency.value = 5.6;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, when);
+    if (len > 0.3) depth.gain.linearRampToValueAtTime(14, when + 0.3);   // cents, and only on a note long enough to lean on
+    wobble.connect(depth); wobble.start(when); wobble.stop(end + 0.06);
+    for (const cents of [-4, 4]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents;
+      depth.connect(o.detune); o.connect(g); o.start(when); o.stop(end + 0.06);
+    }
+  }
+
+  // One event of the score, struck at `when`; spe is seconds to an eighth note.
+  function play(ev, when, spe) {
+    if (ev.kind === 'lead') {
+      const v = VOICES[ev.on] || VOICES.mandolin, name = VOICES[ev.on] ? ev.on : 'mandolin';
+      for (const midi of ev.pitches) {      // every note is written where it sounds
+        if (v.bowed) bow(midi, when, ev.len * spe, v.gain, -0.15);
+        else pluck(midi, when, ev.len * spe + v.ring, name, v.gain / Math.sqrt(ev.pitches.length), -0.15);
+      }
+    } else if (ev.kind === 'bass') {
+      pluck(ev.pitches[0], when, ev.len * spe, 'guitar', 0.5, 0.2);
+    } else if (ev.kind === 'strum') {
+      ev.pitches.forEach((m, i) => pluck(m, when + i * 0.011, ev.len * spe, 'guitar', 0.17, 0.25));
+    }
+  }
+  return { play, out };
+}
+
+// ---------- the score: every sound of the tune, in order, timed in eighth notes ----------
+function buildScore(tune, rounds = 2) {
+  const parts = tune.parts.filter((p) => p.bars.length);
+  const events = [], sung = new Map();
+  let t = 0, chord = null;
+  for (const p of parts) for (const b of p.bars) for (const e of b.events) if (!chord && e.chord) chord = e.chord;
+  const home = chord;
+  const bassOf = (c) => 40 + ((c.root - 4 + 12) % 12);
+  const strumOf = (c) => c.tones.map((x) => 55 + ((c.root + x - 7 + 120) % 12)).sort((a, b) => a - b);
+
+  for (let round = 0; round < rounds; round++) {
+    for (const part of parts) {
+      const pi = tune.parts.indexOf(part);
+      for (const time of [1, 2]) {
+        const bars = pass(part, time);
+        // a part with words gets its next verse each time through, and comes round to the first again
+        const verse = part.verses ? sing(part, (sung.get(part) || 0) % part.verses, bars) : null;
+        sung.set(part, (sung.get(part) || 0) + 1);
+        bars.forEach((bar, bi) => {
+          for (const e of bar.events) {
+            if (!e.pitches) continue;
+            events.push({ t: t + e.at, len: e.len, kind: 'lead', pitches: e.pitches, on: part.on, part: pi,
+                          bar: part.bars.indexOf(bar), where: (bi + e.at / 8) / 8,
+                          verse, lit: verse && verse.lights.get(e) });
+          }
+          if (chord) for (let beat = 0; beat < 4; beat++) {
+            const at = beat * 2;
+            const turned = bar.events.filter((e) => e.chord && e.at > at - 2 + 1e-6 && e.at <= at + 1e-6).pop();
+            if (turned) chord = turned.chord;
+            if (beat % 2 === 0) {
+              const root = bassOf(chord);
+              const fifth = root - 5 >= 40 ? root - 5 : root + 7;
+              events.push({ t: t + at, len: 1.9, kind: 'bass', pitches: [turned || beat === 0 ? root : fifth], part: pi });
+            } else {
+              events.push({ t: t + at, len: 0.9, kind: 'strum', pitches: strumOf(chord), part: pi });
+            }
+          }
+          t += 8;
+        });
+      }
+    }
+  }
+  if (home) {   // and one last chord, left to ring
+    events.push({ t, len: 12, kind: 'bass', pitches: [bassOf(home)], part: -1 });
+    events.push({ t, len: 12, kind: 'strum', pitches: strumOf(home), part: -1 });
+    const top = 69 + ((home.root - 9 + 12) % 12);
+    const last = parts[parts.length - 1];
+    events.push({ t, len: 8, kind: 'lead', pitches: [top - 5, top], on: last.on, part: tune.parts.indexOf(last), bar: -1, where: 1 });
+  }
+  events.sort((a, b) => a.t - b.t);
+  return { events, length: t + 12 };
+}
+
+// ---------- the sky: each note struck is a star where it sits in its part, and an ember off it ----------
+const sky = $('sky'), g = sky.getContext('2d');
+let W = 0, H = 0, lo = 60, hi = 84;
+const stars = new Map(), embers = [], due = [];
+let glow = 0, flicker = 0;
+function size() {
+  const r = devicePixelRatio || 1;
+  W = sky.width = innerWidth * r; H = sky.height = innerHeight * r;
+}
+size(); addEventListener('resize', size);
+
+const sprites = {};
+function sprite(colour) {
+  if (sprites[colour]) return sprites[colour];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.12, colour); gr.addColorStop(0.45, colour + '44'); gr.addColorStop(1, colour + '00');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (sprites[colour] = c);
+}
+// The sky is whatever the words above and below leave free.
+let skyTop = 0, skyBottom = 0;
+function measure() {
+  const r = devicePixelRatio || 1;
+  skyTop = (document.querySelector('header').getBoundingClientRect().bottom + 28) * r;
+  skyBottom = Math.max(skyTop + 80 * r, (document.querySelector('footer').getBoundingClientRect().top - 28) * r);
+}
+measure(); setInterval(measure, 400);
+const place = (where, midi) => ({
+  x: W * (0.1 + 0.8 * where),
+  y: skyBottom - (skyBottom - skyTop) * (midi - lo) / Math.max(1, hi - lo),
+});
+function strike(ev, colour) {
+  if (ev.kind === 'bass') { glow = 1; return; }
+  if (ev.kind === 'strum') { flicker = 1; return; }
+  for (const m of ev.pitches) {
+    const key = `${ev.part}:${ev.bar}:${ev.where}:${m}`;
+    stars.set(key, { part: ev.part, where: ev.where, midi: m, colour, heat: 1, key });
+    const at = place(ev.where, m);
+    embers.push({ x: at.x, y: at.y, vx: (Math.random() - 0.5) * 0.25, vy: -(0.25 + Math.random() * 0.35), life: 1, colour, seed: Math.random() * 7 });
+  }
+}
+function draw(now) {
+  while (due.length && due[0].when <= clock()) { const d = due.shift(); strike(d.ev, d.colour); showBar(d.ev); showWords(d.ev); }
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#0c0a09'; g.fillRect(0, 0, W, H);
+  // the hearth: the guitar's bass note warms it, the strum makes it flicker
+  const warm = 0.1 + 0.2 * glow + 0.07 * flicker;
+  const fire = g.createRadialGradient(W / 2, H * 1.05, 0, W / 2, H * 1.05, H * 0.75);
+  fire.addColorStop(0, `rgba(245,190,150,${warm})`); fire.addColorStop(0.5, `rgba(255,60,0,${warm * 0.25})`); fire.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fire; g.fillRect(0, 0, W, H);
+  glow *= 0.95; flicker *= 0.86;
+
+  g.globalCompositeOperation = 'lighter';
+  const r = devicePixelRatio || 1;
+  // each part's line through its own stars
+  const lines = {};
+  for (const s of stars.values()) (lines[s.part] = lines[s.part] || []).push(s);
+  for (const list of Object.values(lines)) {
+    list.sort((a, b) => a.where - b.where || a.midi - b.midi);
+    g.strokeStyle = list[0].colour; g.globalAlpha = 0.3; g.lineWidth = r; g.beginPath();
+    list.forEach((s, i) => { const p = place(s.where, s.midi); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); });
+    g.stroke();
+  }
+  for (const s of stars.values()) {
+    const p = place(s.where, s.midi), d = (13 + 22 * s.heat) * r;
+    g.globalAlpha = 0.65 + 0.35 * s.heat;
+    g.drawImage(sprite(s.colour), p.x - d / 2, p.y - d / 2, d, d);
+    s.heat *= 0.965;
+  }
+  for (let i = embers.length - 1; i >= 0; i--) {
+    const e = embers[i];
+    e.x += (e.vx + Math.sin(now * 0.002 + e.seed) * 0.2) * r; e.y += e.vy * r; e.life -= 0.0045;
+    if (e.life <= 0) { embers.splice(i, 1); continue; }
+    const d = (4 + 10 * e.life) * r;
+    g.globalAlpha = e.life * 0.8;
+    g.drawImage(sprite(e.colour), e.x - d / 2, e.y - d / 2, d, d);
+  }
+  g.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+// ---------- putting it together ----------
+let tune, score, ctx, engine, timer, playing = false, next = 0, anchorTime = 0, anchorT = 0, spe = 0.156;
+const clock = () => (ctx ? ctx.currentTime : 0);
+const colourOf = (p) => COLOUR[p.by] || HEARTH;
+
+function showBand(nowPart) {
+  $('band').innerHTML = '';
+  tune.parts.forEach((p, i) => {
+    const s = document.createElement('span');
+    s.style.color = colourOf(p);
+    if (i === nowPart || (nowPart === undefined && p.bars.length)) s.className = 'on';
+    s.innerHTML = `<i></i>${p.name}: ${p.by || '?'}<small>${p.bars.length ? p.on : 'not written yet'}</small>`;
+    $('band').append(s);
+  });
+  const h = document.createElement('span');
+  h.style.color = HEARTH; h.className = 'on';
+  h.innerHTML = '<i></i>guitar<small>whoever tends the hearth</small>';
+  $('band').append(h);
+}
+let shown = null;
+function showBar(ev) {
+  if (ev.kind !== 'lead' || ev.bar === undefined) return;
+  const key = ev.part + ':' + ev.bar;
+  if (key === shown) return;
+  if (shown === null || +shown.split(':')[0] !== ev.part) {
+    const p = tune.parts[ev.part];
+    $('bars').style.setProperty('--part', colourOf(p));
+    $('bars').innerHTML = p.bars.map((b, i) => `<b data-bar="${i}">${b.ending ? `<sup>${b.ending}</sup> ` : ''}${b.src.replace(/</g, '&lt;')}</b>`).join(' ');
+    showBand(ev.part);
+  }
+  shown = key;
+  for (const b of $('bars').children) b.classList.toggle('now', +b.dataset.bar === ev.bar);
+}
+let verseShown = null, lineShown = -1;
+function showWords(ev) {
+  if (ev.kind !== 'lead') return;
+  const box = $('words');
+  if (!ev.verse) { if (verseShown) { box.classList.remove('on'); verseShown = null; } return; }
+  if (!ev.lit) return;
+  const [line, word] = ev.lit;
+  if (ev.verse !== verseShown || line !== lineShown) {
+    verseShown = ev.verse; lineShown = line;
+    box.style.color = colourOf(tune.parts[ev.part]);
+    box.innerHTML = '';
+    for (const w of ev.verse.lines[line]) { const s = document.createElement('span'); s.textContent = w; box.append(s, ' '); }
+    box.classList.add('on');
+  }
+  [...box.children].forEach((s, i) => { s.classList.toggle('sung', i < word); s.classList.toggle('now', i === word); });
+}
+
+function schedule() {
+  const horizon = clock() + (document.hidden ? 2.5 : 0.3);
+  while (next < score.events.length) {
+    const ev = score.events[next], when = anchorTime + (ev.t - anchorT) * spe;
+    if (when > horizon) break;
+    engine.play(ev, when, spe);
+    due.push({ when, ev, colour: ev.part >= 0 ? colourOf(tune.parts[ev.part]) : HEARTH });
+    next++;
+  }
+  if (next >= score.events.length && clock() > anchorTime + (score.length - anchorT) * spe) stop();
+}
+function start() {
+  if (!score || !score.events.length) return;
+  ctx = ctx || new AudioContext();
+  ctx.resume();
+  engine = makeEngine(ctx);
+  stars.clear(); shown = null;
+  next = 0; anchorT = 0; anchorTime = ctx.currentTime + 0.2;
+  playing = true; $('go').textContent = '■ stop';
+  schedule(); timer = setInterval(schedule, 40);
+}
+function stop() {
+  clearInterval(timer); playing = false; due.length = 0;
+  if (engine) { const o = engine.out; o.gain.setTargetAtTime(0, ctx.currentTime, 0.03); setTimeout(() => o.disconnect(), 400); }
+  $('go').textContent = '▶ play';
+  $('words').classList.remove('on'); verseShown = null;
+  showBand();
+}
+$('go').onclick = () => (playing ? stop() : start());
+function setTempo() {
+  const hpm = +$('tempo').value, fresh = 60 / hpm / 4;
+  if (playing) { anchorT += (ctx.currentTime - anchorTime) / spe; anchorTime = ctx.currentTime; }
+  spe = fresh; $('bpm').textContent = hpm;
+}
+$('tempo').oninput = setTempo;
+
+// The whole tune rendered at once, for making a file of it. Returns [left, right] at 44.1 kHz.
+window.renderTune = async (hpm) => {
+  const s = 60 / (hpm || tune.halfNotesPerMinute) / 4, sr = 44100;
+  const off = new OfflineAudioContext(2, Math.ceil((score.length * s + 2) * sr), sr);
+  const e = makeEngine(off);
+  for (const ev of score.events) e.play(ev, 0.1 + ev.t * s, s);
+  const buf = await off.startRendering();
+  return [buf.getChannelData(0), buf.getChannelData(1)];
+};
+
+// "keep it": the tune as it stands right now, as a file to carry off.
+$('keep').onclick = async (click) => {
+  click.preventDefault();
+  if (!score || !score.events.length) return;
+  $('keep').textContent = 'rendering…';
+  const [l, r] = await window.renderTune(+$('tempo').value);
+  const n = l.length, buf = new ArrayBuffer(44 + n * 4), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 2, true); v.setUint32(24, 44100, true); v.setUint32(28, 176400, true); v.setUint16(32, 4, true);
+  v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+  const clip = (x) => Math.max(-1, Math.min(1, x)) * 32767;
+  for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, clip(l[i]), true); v.setInt16(46 + i * 4, clip(r[i]), true); }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  a.download = tune.title.replace(/\W+/g, '-').toLowerCase() + '.wav';
+  document.body.append(a); a.click(); a.remove();
+  $('keep').textContent = 'keep it (wav)';
+};
+
+try {
+  // ?tune=draft.abc plays another file from this folder, so a part can be tried before it goes in tune.abc
+  const file = (new URLSearchParams(location.search).get('tune') || 'tune.abc').replace(/[^\w.-]/g, '');
+  const got = await fetch(file, { cache: 'no-store' });
+  if (!got.ok) throw new Error(`${file}: ${got.status}`);
+  const text = await got.text();
+  tune = readTune(text);
+  const wrong = tune.parts.flatMap(problems);
+  if (wrong.length) $('oops').textContent = wrong.join('\n');
+  $('title').textContent = document.title = tune.title;
+  $('tempo').value = tune.halfNotesPerMinute; setTempo();
+  const all = tune.parts.flatMap((p) => p.bars.flatMap((b) => b.events.flatMap((e) => e.pitches || [])));
+  if (all.length) { lo = Math.min(...all) - 1; hi = Math.max(...all) + 1; }
+  score = buildScore(tune);
+  showBand();
+  window.tune = tune; window.score = score;
+} catch (e) {
+  $('oops').textContent = String(e.message || e);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
